@@ -8,6 +8,7 @@ using VRageMath;
 
 namespace StalkR.AsteroidOres
 {
+    
     internal class Check
     {
         private static readonly Logger Log = LogManager.GetCurrentClassLogger();
@@ -15,58 +16,66 @@ namespace StalkR.AsteroidOres
 
         internal static bool ShouldGenerate(MyObjectSeed myObjectSeed, object myCompositeShapeProvider)
         {
-            Vector3D p = myObjectSeed.BoundingVolume.Center;
-            ListOres(myCompositeShapeProvider);
-            var oresList = string.Join("/", ores);
+            var position = myObjectSeed.BoundingVolume.Center;
 
             foreach (var zone in Plugin.Config.Zones)
             {
-                if (zone.Contains(p))
-                {
-                    if (zone.AllOres)
-                    {
-                        if (Plugin.Config.Debug) Log.Info($"Asteroid at X:{p.X} Y:{p.Y} Z:{p.Z} ({oresList}): contained in zone (X:{zone.Center.X} Y:{zone.Center.Y} Z:{zone.Center.Z} max:{zone.MaxRadius} min:{zone.MinRadius} h:{zone.Height}), all ores: keep");
-                        return true;
-                    }
-                    foreach (var ore in ores)
-                    {
-                        if (!zone.Ores.Contains(ore))
-                        {
-                            if (Plugin.Config.Debug) Log.Info($"Asteroid at X:{p.X} Y:{p.Y} Z:{p.Z} ({oresList}): contained in zone (X:{zone.Center.X} Y:{zone.Center.Y} Z:{zone.Center.Z} max:{zone.MaxRadius} min:{zone.MinRadius} h:{zone.Height}), does not contain {ore}: remove");
-                            return false;
-                        }
-                    }
-                    if (Plugin.Config.Debug)
-                    {
-                        var zoneOresList = string.Join("/", zone.Ores);
-                        Log.Info($"Asteroid at X:{p.X} Y:{p.Y} Z:{p.Z} ({oresList}): contained in zone (X:{zone.Center.X} Y:{zone.Center.Y} Z:{zone.Center.Z} max:{zone.MaxRadius} min:{zone.MinRadius} h:{zone.Height}), contains desired ores {zoneOresList}: keep");
-                    }
-                    return true;
-                }
+                if (zone.Contains(position)) return ShouldGenerate(zone, myObjectSeed, myCompositeShapeProvider);
             }
+            
+            return ShouldGenerate(Plugin.Config, myObjectSeed, myCompositeShapeProvider);
+        }
 
-            if (Plugin.Config.AllOres)
+        private static bool ShouldGenerate(IZone zone, MyObjectSeed myObjectSeed, object myCompositeShapeProvider)
+        {
+            var position = myObjectSeed.BoundingVolume.Center;
+            ListOres(myCompositeShapeProvider, out var isIceAsteroid);
+            
+            if (isIceAsteroid && zone.RemoveIceAsteroids)
             {
-                if (Plugin.Config.Debug) Log.Info($"Asteroid at X:{p.X} Y:{p.Y} Z:{p.Z} ({oresList}): in space, all ores: keep");
+                if (Plugin.Config.Debug) LogDecision(position, zone, false, "is an ice asteroid");
+                return false;
+            }
+                    
+            if (zone.AsteroidMinSize > 0 && myObjectSeed.BoundingVolume.Size.Max() < zone.AsteroidMinSize)
+            {
+                if (Plugin.Config.Debug) LogDecision(position, zone, false, $"too small ({myObjectSeed.BoundingVolume.Size.Max()}m");
+                return false;
+            }
+                    
+            if (zone.AllOres)
+            {
+                if (Plugin.Config.Debug) LogDecision(position, zone, true, "all ores");
                 return true;
             }
+            
             foreach (var ore in ores)
             {
-                if (!Plugin.Config.Ores.Contains(ore))
+                if (!zone.Ores.Contains(ore))
                 {
-                    if (Plugin.Config.Debug) Log.Info($"Asteroid at X:{p.X} Y:{p.Y} Z:{p.Z} ({oresList}): in space, does not contain {ore}: remove");
+                    if (Plugin.Config.Debug) LogDecision(position, zone, false, $"does not contain {ore}");
                     return false;
                 }
             }
+            
             if (Plugin.Config.Debug)
             {
-                var pluginConfigOresList = string.Join("/", Plugin.Config.Ores);
-                Log.Info($"Asteroid at X:{p.X} Y:{p.Y} Z:{p.Z} ({oresList}): in space, contains desired ores {pluginConfigOresList}: keep");
+                var zoneOresList = string.Join("/", zone.Ores);
+                if (Plugin.Config.Debug) LogDecision(position, zone, true, $"contains desired ores {zoneOresList}");
             }
             return true;
         }
 
-        private static void ListOres(object myCompositeShapeProvider)
+        private static void LogDecision(Vector3D position, IZone zone, bool keep, string reason)
+        {
+            var realZone = zone as Config.Zone;
+            var oresList = string.Join("/", ores);  
+            var zoneData = realZone != null ? $"contained in zone {realZone.Name ?? $"({realZone})"}" : "in space";
+            var decision = keep ? "keep" : "remove";
+            Log.Info($"Asteroid at X:{position.X} Y:{position.Y} Z:{position.Z} ({oresList}): {zoneData}, {reason}: {decision}");
+        }
+
+        private static void ListOres(object myCompositeShapeProvider, out bool isIceAsteroid)
         {
             var infoProvider = myCompositeShapeProvider.GetType().GetField("m_infoProvider", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(myCompositeShapeProvider);
             // can be either MyProceduralCompositeInfoProvider, or MyCombinedCompositeInfoProvider which inherits from it in which case we need the base type
@@ -81,7 +90,12 @@ namespace StalkR.AsteroidOres
             if (defaultMaterial.MinedOre != "Stone")
             {
                 // in practice, that's just the 1% chance of ice asteroid
+                isIceAsteroid = true;
                 ores.Add(defaultMaterial.MinedOre);
+            }
+            else
+            {
+                isIceAsteroid = false;
             }
 
             var deposits = infoProvider.GetType().GetField("m_deposits", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(infoProvider);
