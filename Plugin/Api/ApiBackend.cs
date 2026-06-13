@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Sandbox.ModAPI;
+using VRageMath;
 
 namespace StalkR.AsteroidOres.Api
 {
@@ -29,12 +30,23 @@ namespace StalkR.AsteroidOres.Api
                 MaxRadius = zone.MaxRadius,
                 Height = zone.Height,
                 HeightPlane = zone.HeightPlane,
-                HeightVector = zone.HeightVector,
+                HeightVector = zone.HeightVector == Vector3D.Zero ? PlaneToVector(zone.HeightPlane) : zone.HeightVector,
                 AsteroidMinSize = zone.AsteroidMinSize,
                 RemoveIceAsteroids = zone.RemoveIceAsteroids,
             }).ToList();
             
             return MyAPIGateway.Utilities.SerializeToBinary(zones);
+        }
+
+        private static Vector3D PlaneToVector(string plane)
+        {
+            switch (plane)
+            {
+                case "X": return Vector3D.UnitX;
+                case "Y": return Vector3D.UnitY;
+                case "Z": return Vector3D.UnitZ;
+                default: return Vector3D.Zero;
+            }
         }
 
         public void Load()
