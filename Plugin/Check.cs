@@ -13,8 +13,45 @@ namespace StalkR.AsteroidOres
     {
         private static readonly Logger Log = LogManager.GetCurrentClassLogger();
         static HashSet<string> ores = new HashSet<string>();
+        
+        internal static bool ShouldGenerateSeed(MyObjectSeed myObjectSeed)
+        {
+            if (myObjectSeed.Params.Generated || myObjectSeed.Params.Type != MyObjectSeedType.Asteroid) return false;
+            
+            var position = myObjectSeed.BoundingVolume.Center;
 
-        internal static bool ShouldGenerate(MyObjectSeed myObjectSeed, object myCompositeShapeProvider)
+            foreach (var zone in Plugin.Config.Zones)
+            {
+                if (zone.Contains(position))
+                {
+                    return ZoneAllowsSeed(zone, myObjectSeed);
+                }
+            }
+            
+            return ZoneAllowsSeed(Plugin.Config, myObjectSeed);
+        }
+
+        private static bool ZoneAllowsSeed(IZone zone, MyObjectSeed myObjectSeed)
+        {
+            var position = myObjectSeed.BoundingVolume.Center;
+            
+            if (!zone.AllOres && zone.Ores.Count == 0) {
+                // Zone denies all asteroids
+                if (Plugin.Config.Debug) LogDecision(position, zone, true, "disabled");
+                return false;
+            }
+            
+            // Bounding box is 2x the asteroid size - check against HalfExtents rather than size
+            if (zone.AsteroidMinSize > 0 && myObjectSeed.BoundingVolume.HalfExtents.Max() < zone.AsteroidMinSize)
+            {
+                if (Plugin.Config.Debug) LogDecision(myObjectSeed.BoundingVolume.Center, zone, false, $"too small ({myObjectSeed.BoundingVolume.HalfExtents.Max()}m");
+                return false;
+            }
+
+            return true;
+        }
+
+        internal static bool ShouldGenerateShape(MyObjectSeed myObjectSeed, object myCompositeShapeProvider)
         {
             var position = myObjectSeed.BoundingVolume.Center;
 
@@ -22,14 +59,14 @@ namespace StalkR.AsteroidOres
             {
                 if (zone.Contains(position))
                 {
-                    return ShouldGenerateInZone(zone, myObjectSeed, myCompositeShapeProvider);
+                    return ZoneAllowsShape(zone, myObjectSeed, myCompositeShapeProvider);
                 }
             }
             
-            return ShouldGenerateInZone(Plugin.Config, myObjectSeed, myCompositeShapeProvider);
+            return ZoneAllowsShape(Plugin.Config, myObjectSeed, myCompositeShapeProvider);
         }
 
-        private static bool ShouldGenerateInZone(IZone zone, MyObjectSeed myObjectSeed, object myCompositeShapeProvider)
+        private static bool ZoneAllowsShape(IZone zone, MyObjectSeed myObjectSeed, object myCompositeShapeProvider)
         {
             var position = myObjectSeed.BoundingVolume.Center;
             ListOres(myCompositeShapeProvider, out var isIceAsteroid);
@@ -37,13 +74,6 @@ namespace StalkR.AsteroidOres
             if (isIceAsteroid && zone.RemoveIceAsteroids)
             {
                 if (Plugin.Config.Debug) LogDecision(position, zone, false, "is an ice asteroid");
-                return false;
-            }
-            
-            // Bounding box is 2x the asteroid size - check against HalfExtents rather than size
-            if (zone.AsteroidMinSize > 0 && myObjectSeed.BoundingVolume.HalfExtents.Max() < zone.AsteroidMinSize)
-            {
-                if (Plugin.Config.Debug) LogDecision(position, zone, false, $"too small ({myObjectSeed.BoundingVolume.HalfExtents.Max()}m");
                 return false;
             }
                     
