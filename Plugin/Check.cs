@@ -13,6 +13,21 @@ namespace StalkR.AsteroidOres
     {
         private static readonly Logger Log = LogManager.GetCurrentClassLogger();
         static HashSet<string> ores = new HashSet<string>();
+
+        internal static bool ShouldGenerateCell(ref BoundingBoxD cellBounds)
+        {
+            foreach (var zone in Plugin.Config.Zones)
+            {
+                if (zone.Contains(ref cellBounds) && ZoneAllowsGeneration(zone)) return true;
+            }
+            
+            return ZoneAllowsGeneration(Plugin.Config);
+        }
+
+        private static bool ZoneAllowsGeneration(IZone zone)
+        {
+            return zone.AllOres || zone.Ores.Count > 0;
+        }
         
         internal static bool ShouldGenerateSeed(MyObjectSeed myObjectSeed)
         {
@@ -35,9 +50,8 @@ namespace StalkR.AsteroidOres
         {
             var position = myObjectSeed.BoundingVolume.Center;
             
-            if (!zone.AllOres && zone.Ores.Count == 0) {
-                // Zone denies all asteroids
-                if (Plugin.Config.Debug) LogDecision(position, zone, true, "disabled");
+            if (!ZoneAllowsGeneration(zone)) {
+                if (Plugin.Config.Debug) LogDecision(position, zone, false, "disabled");
                 return false;
             }
             

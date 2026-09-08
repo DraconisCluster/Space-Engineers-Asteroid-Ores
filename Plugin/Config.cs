@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Windows.Media.Media3D;
 using Torch;
 using VRage;
 using VRageMath;
@@ -95,6 +96,38 @@ namespace StalkR.AsteroidOres
                     if (distanceFromPlane > this.Height / 2) return false;
                 }
 
+                return true;
+            }
+
+            internal bool Contains(ref BoundingBoxD bounds)
+            {
+                var outerSphere = new BoundingSphereD(Center, MaxRadius);
+                if (!bounds.Intersects(ref outerSphere)) return false;
+
+                if (MinRadius > 0)
+                {
+                    var innerSphere = new BoundingSphereD(Center, MinRadius);
+                    if (innerSphere.Contains(ref bounds) == ContainmentType.Contains) return false;
+                }
+
+                if (Height == 0) return true;
+
+                if (HeightVector == Vector3D.Zero)
+                {
+                    // Plane-aligned ring
+                    Vector3D extent = Vector3D.Zero;
+                    switch (this.HeightPlane)
+                    {
+                        case "X": extent = new Vector3D(Height / 2, MaxRadius, MaxRadius); break;
+                        case "Y": extent = new Vector3D(MaxRadius, Height / 2, MaxRadius); break;
+                        case "Z": extent = new Vector3D(MaxRadius, MaxRadius, Height / 2); break;
+                    }
+
+                    var ringBounds = new BoundingBoxD(Center - extent, Center + extent);
+                    return ringBounds.Intersects(bounds);
+                }
+                
+                // TODO: Tilted ring support. For now, fail safe and assume it's contained.
                 return true;
             }
 
